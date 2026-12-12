@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>福大座位预约助手</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9bb4;
+      --primary: #3b82f6;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --free: #14532d;
+      --busy: #450a0a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 16px;
+      max-width: 920px;
+      margin-inline: auto;
+    }
+    h1 { font-size: 1.25rem; margin: 0 0 4px; }
+    .sub { color: var(--muted); font-size: .875rem; margin-bottom: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card h2 {
+      font-size: .95rem;
+      margin: 0 0 12px;
+      color: #c7d2e0;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: .8rem;
+      color: var(--muted);
+    }
+    input, select, textarea, button {
+      font: inherit;
+    }
+    input, select, textarea {
+      background: #0d121a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--primary);
+    }
+    textarea { min-height: 72px; resize: vertical; }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: var(--primary);
+      color: white;
+      cursor: pointer;
+    }
+    button.secondary { background: #334155; }
+    button.danger { background: #b91c1c; }
+    button.ok { background: #15803d; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .accounts {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .account {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #121a26;
+    }
+    .account.active { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+    .account .meta { min-width: 0; }
+    .account .name { font-weight: 600; }
+    .account .token {
+      color: var(--muted);
+      font-size: .75rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .account .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .seats {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 8px;
+      max-height: 360px;
+      overflow: auto;
+      padding: 2px;
+    }
+    .seat {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      background: #121a26;
+      cursor: pointer;
+      text-align: left;
+      font-size: .8rem;
+    }
+    .seat.free { background: color-mix(in srgb, var(--free) 55%, #121a26); }
+    .seat.busy { background: color-mix(in srgb, var(--busy) 45%, #121a26); opacity: .75; }
+    .seat.selected { outline: 2px solid var(--primary); }
+    .seat .n { font-weight: 700; }
+    .seat .c { color: var(--muted); font-size: .72rem; }
+    .stats { color: var(--muted); font-size: .8rem; margin-bottom: 8px; }
+    .log {
+      background: #0a0f16;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: .75rem;
+      max-height: 280px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .tip {
+      font-size: .8rem;
+      color: var(--muted);
+      background: #111827;
+      border-left: 3px solid var(--warn);
+      padding: 8px 10px;
+      border-radius: 0 8px 8px 0;
+      margin-bottom: 12px;
+    }
+    .slots {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .slot-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+      align-items: end;
+    }
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: .7rem;
+      background: #1e293b;
+      color: #cbd5e1;
+    }
+    .badge.ok { background: #14532d; color: #bbf7d0; }
+    .badge.bad { background: #7f1d1d; color: #fecaca; }
+  </style>
+</head>
+<body>
+<a href="reserve.html" style="display:inline-block;margin:12px 16px;padding:8px 14px;border-radius:8px;background:#fff1f2;color:#e60012;text-decoration:none;font:600 14px -apple-system,'PingFang SC',sans-serif;border:1px solid #ffd0d5">← 返回新版预约</a>
+  <h1>福大学习中心座位预约</h1>
+  <div class="sub">多账号 token 管理 · 查空座 · 一键预约 · 多时段轮换账号</div>
+
+  <div class="tip">
+    座位接口鉴权头是 <code>token</code>（App 注入的 zhtoken）。账号密码登录由本地
+    <code>login_server.py</code> 完成，也可以手动粘贴 token。
+    Stream 抓不到登录：多为 HTTPS 证书未信任 / 证书钉扎 / 登录未走系统代理。见页面底部说明。
+  </div>
+
+  <div class="card">
+    <h2>账号密码登录（需本地服务）</h2>
+    <div class="tip" style="margin-top:0">
+      纯 HTML 跨域无法完成 SSO。请先在本目录运行：
+      <code>.venv/bin/python login_server.py</code>
+      然后打开 <code>http://127.0.0.1:8765/reserve.html</code>
+    </div>
+    <div class="row">
+      <label>学号/工号
+        <input id="loginUser" placeholder="2410xxxxxx" autocomplete="username" />
+      </label>
+      <label>密码
+        <input id="loginPass" type="password" placeholder="统一身份认证密码" autocomplete="current-password" />
+      </label>
+      <label>备注名（可选）
+        <input id="loginName" placeholder="默认用姓名/学号" />
+      </label>
+    </div>
+    <div class="actions">
+      <button class="ok" id="btnPwdLogin">登录并添加账号</button>
+      <button class="secondary" id="btnCheckServer">检测本地服务</button>
+    </div>
+    <div class="stats" id="loginStatus">服务状态：未检测</div>
+  </div>
+
+  <div class="card">
+    <h2>账号管理 / 手动 token</h2>
+    <div class="row">
+      <label>备注名
+        <input id="accName" placeholder="例如：账号A / 学号" />
+      </label>
+      <label style="grid-column: span 2">token 或带 token 的 URL
+        <input id="accToken" placeholder="uuid，或 https://aiot.fzu.edu.cn/ibs/#/?token=xxx" />
+      </label>
+    </div>
+    <div class="actions">
+      <button id="btnAddAcc">添加/更新账号</button>
+      <button class="secondary" id="btnVerifyAcc">校验当前 token</button>
+      <button class="secondary" id="btnImportJson">导入 JSON</button>
+      <button class="secondary" id="btnExportJson">导出 JSON</button>
+      <button class="danger" id="btnClearAcc">清空全部</button>
+    </div>
+    <div class="accounts" id="accountList" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card">
+    <h2>预约参数</h2>
+    <div class="row">
+      <label>当前账号
+        <select id="activeAccount"></select>
+      </label>
+      <label>日期
+        <input id="date" type="date" />
+      </label>
+      <label>开始时间
+        <input id="beginTime" type="time" value="08:00" />
+      </label>
+      <label>结束时间
+        <input id="endTime" type="time" value="12:00" />
+      </label>
+      <label>楼层 floorLike
+        <input id="floor" value="4" />
+      </label>
+      <label>区域 region
+        <input id="region" type="number" value="1" />
+      </label>
+      <label>spaceId（可手填）
+        <input id="spaceId" placeholder="例如 767" />
+      </label>
+      <label>座位过滤
+        <input id="filter" placeholder="名称/编号/id" />
+      </label>
+    </div>
+    <div class="actions">
+      <button id="btnQuery">查询空座</button>
+      <button class="ok" id="btnReserve">用当前账号预约</button>
+      <button class="secondary" id="btnOnlyFree">只看空闲</button>
+    </div>
+    <div class="stats" id="stats">尚未查询</div>
+    <div class="seats" id="seats"></div>
+  </div>
+
+  <div class="card">
+    <h2>周计划 · 7 号固定座位</h2>
+    <div class="tip" style="margin-top:0">
+      模型：<b>1 个账号负责 1 天</b>，每天 <b>3 段</b>（每段 ≤4h，对应每号最多 3 个未完成）。
+      7 个账号一次约满 7 天；过完一天后，该号释放，可「滚续」再约第 8 天。
+      进馆仍需当天对应账号在 App 扫码。
+    </div>
+    <div class="row">
+      <label>起始日期
+        <input id="weekStart" type="date" />
+      </label>
+      <label>预约天数
+        <input id="weekDays" type="number" min="1" max="14" value="7" />
+      </label>
+      <label>固定 spaceId
+        <input id="weekSpaceId" placeholder="与下方座位同步" />
+      </label>
+      <label>段间隔(分钟)
+        <input id="slotGap" type="number" min="0" max="60" value="0" />
+      </label>
+    </div>
+    <div class="row">
+      <label>段1 开始
+        <input id="s1b" type="time" value="08:00" />
+      </label>
+      <label>段1 结束
+        <input id="s1e" type="time" value="12:00" />
+      </label>
+      <label>段2 开始
+        <input id="s2b" type="time" value="12:00" />
+      </label>
+      <label>段2 结束
+        <input id="s2e" type="time" value="16:00" />
+      </label>
+      <label>段3 开始
+        <input id="s3b" type="time" value="16:00" />
+      </label>
+      <label>段3 结束
+        <input id="s3e" type="time" value="20:00" />
+      </label>
+    </div>
+    <div class="actions">
+      <button class="secondary" id="btnPreviewWeek">预览周计划</button>
+      <button class="ok" id="btnRunWeek">执行整周预约</button>
+      <button class="ok" id="btnRollNext">滚续下一天</button>
+      <button class="secondary" id="btnSyncSpace">同步 spaceId</button>
+      <button class="secondary" id="btnFillWeekDefault">默认 8–12 / 12–16 / 16–20</button>
+    </div>
+    <div class="stats" id="weekStats">尚未生成周计划</div>
+    <div class="log" id="weekBox" style="max-height:280px"></div>
+  </div>
+
+  <div class="card">
+    <h2>单日固定座位 · 自动分段</h2>
+    <div class="tip" style="margin-top:0">
+      同一天内多账号轮换（旧模式）。周计划请用上方「7 号固定座位」。
+    </div>
+    <div class="row">
+      <label>全天开始
+        <input id="dayBegin" type="time" value="08:00" />
+      </label>
+      <label>全天结束
+        <input id="dayEnd" type="time" value="22:30" />
+      </label>
+      <label>每段最长(小时)
+        <input id="maxHours" type="number" min="1" max="4" step="0.5" value="4" />
+      </label>
+      <label>每号最多未完成
+        <input id="maxPerAcc" type="number" min="1" max="3" value="3" />
+      </label>
+    </div>
+    <div class="actions">
+      <button class="secondary" id="btnPreviewPlan">预览分段方案</button>
+      <button class="ok" id="btnRunPlan">执行固定座位预约</button>
+      <button class="secondary" id="btnFillDefaultDay">填 08:00–22:30</button>
+    </div>
+    <div class="stats" id="planStats">尚未生成方案</div>
+    <div class="log" id="planBox" style="max-height:220px"></div>
+  </div>
+
+  <div class="card">
+    <h2>手动多时段（高级）</h2>
+    <div class="tip" style="margin-top:0">
+      自定义时段列表，仍按账号顺序轮换；每段请自行保证 ≤4 小时。
+    </div>
+    <div class="slots" id="slots"></div>
+    <div class="actions">
+      <button class="secondary" id="btnAddSlot">加时段</button>
+      <button class="ok" id="btnMultiReserve">按顺序轮换账号预约</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>日志</h2>
+    <div class="actions" style="margin-top:0;margin-bottom:8px">
+      <button class="secondary" id="btnClearLog">清空日志</button>
+    </div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="card">
+    <h2>登录换 token（已从新抓包确认）</h2>
+    <div class="sub" style="margin:0">
+      <p><b>关键结果</b>：SSO 成功后会 302 到<br>
+        <code>https://aiot.fzu.edu.cn/ibs/#/?token=&lt;uuid&gt;</code><br>
+        这个 uuid 就是预约用的 header <code>token</code>。
+      </p>
+      <p><b>流程</b>：
+        <code>ibsAuthorize</code> → <code>sso.fzu.edu.cn</code> OAuth →
+        <code>getIbsToken?code=OC-...</code> → 跳转带 token 的 /ibs/ →
+        业务 API 带 header token；可用 <code>/api/ibs/user/info</code> 校验。
+      </p>
+      <p><b>取 token</b>：抓包搜 <code>getIbsToken</code> 的 Location，或任意 API 请求头 <code>token</code>，
+        或 URL 里 <code>#/?token=</code>。粘贴整段 URL 到上方也可自动提取。
+      </p>
+      <p><b>注意</b>：密码登录本身可能在 App 原生层；已登录会话下打开综合预约，更容易抓到换 token 过程。token 会过期，需重新抓。</p>
+    </div>
+  </div>
+
+  <script>
+    const API = "https://aiot.fzu.edu.cn/api";
+    const LOCAL_API = (location.protocol === "file:" ? "http://127.0.0.1:8765" : "");
+    const LS_ACCOUNTS = "fzu_seat_accounts_v1";
+    const LS_ACTIVE = "fzu_seat_active_v1";
+    const LS_SLOTS = "fzu_seat_slots_v1";
+
+    const $ = (id) => document.getElementById(id);
+    const logEl = $("log");
+    let seatsCache = [];
+    let onlyFree = false;
+    let selectedSeat = null;
+
+    function log(msg, obj) {
+      const t = new Date().toLocaleTimeString();
+      let line = `[${t}] ${msg}`;
+      if (obj !== undefined) {
+        try { line += "\n" + JSON.stringify(obj, null, 2); }
+        catch { line += "\n" + String(obj); }
+      }
+      logEl.textContent = line + "\n\n" + logEl.textContent;
+    }
+
+    function loadAccounts() {
+      try { return JSON.parse(localStorage.getItem(LS_ACCOUNTS) || "[]"); }
+      catch { return []; }
+    }
+    function saveAccounts(list) {
+      localStorage.setItem(LS_ACCOUNTS, JSON.stringify(list));
+    }
+    function getActiveId() {
+      return localStorage.getItem(LS_ACTIVE) || "";
+    }
+    function setActiveId(id) {
+      localStorage.setItem(LS_ACTIVE, id || "");
+    }
+    function getActiveAccount() {
+      const list = loadAccounts();
+      const id = getActiveId();
+      return list.find(a => a.id === id) || list[0] || null;
+    }
+    function maskToken(t) {
+      if (!t) return "";
+      if (t.length <= 12) return t;
+      return t.slice(0, 8) + "…" + t.slice(-6);
+    }
+
+    function extractToken(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return "";
+      // full URL or hash: ...#/?token=uuid or ?token=uuid
+      const m = s.match(/[?&#]token=([0-9a-fA-F-]{20,})/);
+      if (m) return m[1];
+      // bare uuid
+      const m2 = s.match(/^[0-9a-fA-F-]{20,}$/);
+      if (m2) return s;
+      // Location header style
+      const m3 = s.match(/token=([0-9a-fA-F-]{20,})/);
+      if (m3) return m3[1];
+      return s;
+    }
+
+    async function fetchUserInfo(token) {
+      return apiPost("/ibs/user/info", {}, token);
+    }
+
+    function renderAccounts() {
+      const list = loadAccounts();
+      const activeId = getActiveId() || (list[0] && list[0].id) || "";
+      if (activeId) setActiveId(activeId);
+
+      const sel = $("activeAccount");
+      sel.innerHTML = "";
+      list.forEach(a => {
+        const opt = document.createElement("option");
+        opt.value = a.id;
+        opt.textContent = a.name;
+        if (a.id === activeId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      if (!list.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "暂无账号";
+        sel.appendChild(opt);
+      }
+
+      const box = $("accountList");
+      box.innerHTML = "";
+      if (!list.length) {
+        box.innerHTML = '<div class="stats">还没有账号，先添加 token</div>';
+        return;
+      }
+      list.forEach(a => {
+        const div = document.createElement("div");
+        div.className = "account" + (a.id === activeId ? " active" : "");
+        div.innerHTML = `
+          <div class="meta">
+            <div class="name">${escapeHtml(a.name)} ${a.id === activeId ? '<span class="badge ok">当前</span>' : ""} ${a.userId ? `<span class="badge">${escapeHtml(a.userId)}</span>` : ""}</div>
+            <div class="token">${escapeHtml(maskToken(a.token))}${a.userName ? " · " + escapeHtml(a.userName) : ""}</div>
+          </div>
+          <div class="btns">
+            <button data-act="use" data-id="${a.id}">选用</button>
+            <button class="secondary" data-act="edit" data-id="${a.id}">编辑</button>
+            <button class="danger" data-act="del" data-id="${a.id}">删除</button>
+          </div>`;
+        box.appendChild(div);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    async function apiPost(path, body, token) {
+      if (!token) throw new Error("未选择账号或 token 为空");
+      let res;
+      try {
+        res = await fetch(API + path, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/plain, */*",
+            "token": token
+          },
+          body: JSON.stringify(body)
+        });
+      } catch {
+        res = await fetch(LOCAL_API + "/api/proxy", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify({ path, body: body || {}, token })
+        });
+      }
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); }
+      catch { throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`); }
+      return data;
+    }
+
+    function fmtTimeInput(v) {
+      // "08:00" or "8:00"
+      if (!v) return "";
+      const [h, m] = v.split(":");
+      return `${Number(h)}:${m}`;
+    }
+    function padTime(v) {
+      const [h, m] = v.split(":");
+      return `${String(h).padStart(2, "0")}:${m}`;
+    }
+
+    function renderSeats() {
+      const q = ($("filter").value || "").trim().toLowerCase();
+      let list = seatsCache.slice();
+      if (onlyFree) list = list.filter(s => s.spaceStatus === 0);
+      if (q) {
+        list = list.filter(s =>
+          String(s.id).includes(q) ||
+          String(s.spaceName || "").toLowerCase().includes(q) ||
+          String(s.spaceCode || "").toLowerCase().includes(q)
+        );
+      }
+      const free = seatsCache.filter(s => s.spaceStatus === 0).length;
+      const busy = seatsCache.length - free;
+      $("stats").textContent = seatsCache.length
+        ? `共 ${seatsCache.length}，空闲 ${free}，占用 ${busy}，展示 ${list.length}`
+        : "尚未查询";
+
+      const box = $("seats");
+      box.innerHTML = "";
+      list.slice(0, 500).forEach(s => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "seat " + (s.spaceStatus === 0 ? "free" : "busy") +
+          (selectedSeat && selectedSeat.id === s.id ? " selected" : "");
+        btn.innerHTML = `<div class="n">${escapeHtml(s.spaceName || "?")}</div>
+          <div class="c">id ${s.id}</div>
+          <div class="c">${escapeHtml(s.spaceCode || "")}</div>
+          <div class="c">${s.spaceStatus === 0 ? "空闲" : "占用"}</div>`;
+        btn.onclick = () => {
+          selectedSeat = s;
+          $("spaceId").value = s.id;
+          renderSeats();
+          log(`已选座位 ${s.spaceName} / id=${s.id} / ${s.spaceCode}`);
+        };
+        box.appendChild(btn);
+      });
+    }
+
+    function defaultSlots() {
+      return [
+        { begin: "08:00", end: "12:00" },
+        { begin: "12:30", end: "17:00" },
+        { begin: "17:30", end: "21:30" }
+      ];
+    }
+    function loadSlots() {
+      try {
+        const s = JSON.parse(localStorage.getItem(LS_SLOTS) || "null");
+        return Array.isArray(s) && s.length ? s : defaultSlots();
+      } catch { return defaultSlots(); }
+    }
+    function saveSlots(slots) {
+      localStorage.setItem(LS_SLOTS, JSON.stringify(slots));
+    }
+    function renderSlots() {
+      const slots = loadSlots();
+      const box = $("slots");
+      box.innerHTML = "";
+      slots.forEach((sl, i) => {
+        const row = document.createElement("div");
+        row.className = "slot-row";
+        row.innerHTML = `
+          <label>时段${i + 1} 开始
+            <input type="time" data-i="${i}" data-k="begin" value="${padTime(sl.begin)}" />
+          </label>
+          <label>结束
+            <input type="time" data-i="${i}" data-k="end" value="${padTime(sl.end)}" />
+          </label>
+          <button class="danger" data-del="${i}" ${slots.length <= 1 ? "disabled" : ""}>删</button>`;
+        box.appendChild(row);
+      });
+      box.querySelectorAll("input").forEach(inp => {
+        inp.onchange = () => {
+          const slots = loadSlots();
+          const i = Number(inp.dataset.i);
+          const k = inp.dataset.k;
+          slots[i][k] = inp.value;
+          saveSlots(slots);
+        };
+      });
+      box.querySelectorAll("[data-del]").forEach(btn => {
+        btn.onclick = () => {
+          const slots = loadSlots();
+          slots.splice(Number(btn.dataset.del), 1);
+          saveSlots(slots);
+          renderSlots();
+        };
+      });
+    }
+
+    // events
+    $("btnAddAcc").onclick = async () => {
+      let name = $("accName").value.trim();
+      const token = extractToken($("accToken").value);
+      if (!token) return alert("请填写 token 或带 token 的 URL");
+      if ($("accToken").value.trim() !== token) {
+        log("已从 URL 提取 token", token);
+        $("accToken").value = token;
+      }
+      let userName = "", userId = "";
+      try {
+        const info = await fetchUserInfo(token);
+        log("user/info", { code: info.code, msg: info.msg, user: (info.data && info.data.user) ? {
+          userName: info.data.user.userName,
+          userId: info.data.user.userId,
+          campusNumber: info.data.user.campusNumber
+        } : null });
+        if (String(info.code) === "0" && info.data && info.data.user) {
+          userName = info.data.user.userName || "";
+          userId = info.data.user.userId || info.data.user.campusNumber || "";
+          if (!name) name = userName || userId || "未命名";
+        } else if (!name) {
+          name = "未命名";
+        }
+      } catch (e) {
+        log("校验 token 失败（仍会保存）", String(e.message || e));
+        if (!name) name = "未命名";
+      }
+      const list = loadAccounts();
+      const exist = list.find(a => a.name === name || a.token === token || (userId && a.userId === userId));
+      if (exist) {
+        exist.token = token;
+        exist.name = name;
+        if (userName) exist.userName = userName;
+        if (userId) exist.userId = userId;
+        setActiveId(exist.id);
+        log(`已更新账号 ${name}`);
+      } else {
+        const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+        list.push({ id, name, token, userName, userId });
+        setActiveId(id);
+        log(`已添加账号 ${name}`);
+      }
+      saveAccounts(list);
+      $("accToken").value = "";
+      renderAccounts();
+    };
+
+    function upsertAccount({ name, token, userName = "", userId = "" }) {
+      const list = loadAccounts();
+      const exist = list.find(a =>
+        a.token === token ||
+        (name && a.name === name) ||
+        (userId && a.userId === userId)
+      );
+      if (exist) {
+        exist.token = token;
+        if (name) exist.name = name;
+        if (userName) exist.userName = userName;
+        if (userId) exist.userId = userId;
+        setActiveId(exist.id);
+        saveAccounts(list);
+        renderAccounts();
+        return exist;
+      }
+      const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+      const acc = { id, name: name || userName || userId || "未命名", token, userName, userId };
+      list.push(acc);
+      setActiveId(id);
+      saveAccounts(list);
+      renderAccounts();
+      return acc;
+    }
+
+    $("btnCheckServer").onclick = async () => {
+      try {
+        const r = await fetch(LOCAL_API + "/reserve.html", { method: "GET", cache: "no-store" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        $("loginStatus").textContent = "服务状态：可用 " + (LOCAL_API || location.origin);
+        log("本地服务可用", LOCAL_API || location.origin);
+      } catch (e) {
+        $("loginStatus").textContent = "服务状态：不可用，请运行 .venv/bin/python login_server.py";
+        log("本地服务不可用", String(e.message || e));
+      }
+    };
+
+    $("btnPwdLogin").onclick = async () => {
+      const username = $("loginUser").value.trim();
+      const password = $("loginPass").value;
+      const note = $("loginName").value.trim();
+      if (!username || !password) return alert("请填写学号和密码");
+      $("loginStatus").textContent = "登录中…";
+      try {
+        const res = await fetch(LOCAL_API + "/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        log("密码登录结果", {
+          ok: data.ok,
+          error: data.error,
+          hint: data.hint,
+          token: data.token ? maskToken(data.token) : null,
+          login_error_code: data.login_error_code,
+          chain: data.chain,
+          cookies: data.cookies,
+          userInfo: data.userInfo && data.userInfo.data && data.userInfo.data.user ? {
+            userName: data.userInfo.data.user.userName,
+            userId: data.userInfo.data.user.userId
+          } : null
+        });
+        if (!data.ok || !data.token) {
+          const msg = [
+            data.error,
+            data.hint,
+            data.login_error_code ? ("错误码 " + data.login_error_code) : "",
+            data.chain ? ("跳转: " + data.chain.join(" | ")) : ""
+          ].filter(Boolean).join("\n");
+          $("loginStatus").textContent = "登录失败：" + (data.hint || data.error || "未知错误");
+          alert(msg || "登录失败");
+          return;
+        }
+        let userName = "", userId = "";
+        const u = data.userInfo && data.userInfo.data && data.userInfo.data.user;
+        if (u) {
+          userName = u.userName || "";
+          userId = u.userId || u.campusNumber || "";
+        }
+        const name = note || userName || userId || username;
+        upsertAccount({ name, token: data.token, userName, userId });
+        $("loginPass").value = "";
+        $("loginStatus").textContent = `登录成功：${name} / ${maskToken(data.token)}`;
+        alert(`已添加账号：${name}`);
+      } catch (e) {
+        $("loginStatus").textContent = "请求失败：请确认已启动 login_server.py";
+        log("密码登录请求失败", String(e.message || e));
+        alert("无法连接本地登录服务。请运行：.venv/bin/python login_server.py\n并打开 http://127.0.0.1:8765/reserve.html");
+      }
+    };
+
+    $("btnVerifyAcc").onclick = async () => {
+      const acc = getActiveAccount();
+      const raw = $("accToken").value.trim();
+      const token = extractToken(raw) || (acc && acc.token);
+      if (!token) return alert("没有可校验的 token");
+      try {
+        const info = await fetchUserInfo(token);
+        const u = (info.data && info.data.user) || {};
+        log("校验结果", {
+          code: info.code,
+          msg: info.msg,
+          userName: u.userName,
+          userId: u.userId,
+          campusNumber: u.campusNumber
+        });
+        if (String(info.code) === "0") {
+          if (acc && acc.token === token) {
+            acc.userName = u.userName || acc.userName;
+            acc.userId = u.userId || u.campusNumber || acc.userId;
+            const list = loadAccounts().map(a => a.id === acc.id ? { ...a, ...acc } : a);
+            saveAccounts(list);
+            renderAccounts();
+          }
+          alert(`有效：${u.userName || ""} ${u.userId || u.campusNumber || ""}`);
+        } else {
+          alert(info.msg || "token 无效");
+        }
+      } catch (e) {
+        log("校验失败", String(e.message || e));
+        alert(e.message || e);
+      }
+    };
+
+    $("accountList").onclick = (e) => {
+      const btn = e.target.closest("button[data-act]");
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const act = btn.dataset.act;
+      const list = loadAccounts();
+      const acc = list.find(a => a.id === id);
+      if (!acc) return;
+      if (act === "use") {
+        setActiveId(id);
+        renderAccounts();
+        log(`切换到账号 ${acc.name}`);
+      } else if (act === "edit") {
+        $("accName").value = acc.name;
+        $("accToken").value = acc.token;
+      } else if (act === "del") {
+        if (!confirm(`删除账号 ${acc.name}？`)) return;
+        const next = list.filter(a => a.id !== id);
+        saveAccounts(next);
+        if (getActiveId() === id) setActiveId(next[0] ? next[0].id : "");
+        renderAccounts();
+        log(`已删除账号 ${acc.name}`);
+      }
+    };
+
+    $("activeAccount").onchange = () => {
+      setActiveId($("activeAccount").value);
+      renderAccounts();
+    };
+
+    $("btnClearAcc").onclick = () => {
+      if (!confirm("清空全部账号？")) return;
+      saveAccounts([]);
+      setActiveId("");
+      renderAccounts();
+      log("已清空账号");
+    };
+
+    $("btnExportJson").onclick = () => {
+      const data = { accounts: loadAccounts(), slots: loadSlots() };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "fzu-seat-accounts.json";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+
+    $("btnImportJson").onclick = async () => {
+      const text = prompt("粘贴导出的 JSON 内容");
+      if (!text) return;
+      try {
+        const data = JSON.parse(text);
+        if (Array.isArray(data)) {
+          saveAccounts(data);
+        } else {
+          if (Array.isArray(data.accounts)) saveAccounts(data.accounts);
+          if (Array.isArray(data.slots)) saveSlots(data.slots);
+        }
+        renderAccounts();
+        renderSlots();
+        log("导入成功", data);
+      } catch (e) {
+        alert("JSON 无效: " + e.message);
+      }
+    };
+
+    $("btnQuery").onclick = async () => {
+      const acc = getActiveAccount();
+      if (!acc) return alert("请先添加账号");
+      const date = $("date").value;
+      const begin = fmtTimeInput($("beginTime").value);
+      const end = fmtTimeInput($("endTime").value);
+      if (!date || !begin || !end) return alert("请填写日期和时段");
+      const body = {
+        beginTime: `${date} ${begin}`,
+        endTime: `${date} ${end}`,
+        floorLike: $("floor").value.trim(),
+        parentId: null,
+        region: Number($("region").value) || 1
+      };
+      try {
+        log(`查询空座 @${acc.name}`, body);
+        const data = await apiPost("/ibs/spaceAppoint/app/queryStationStatusByTime", body, acc.token);
+        log("查询结果", { code: data.code, msg: data.msg, count: (data.dataList || []).length });
+        if (String(data.code) !== "0") {
+          alert(data.msg || "查询失败");
+          return;
+        }
+        seatsCache = data.dataList || [];
+        selectedSeat = null;
+        renderSeats();
+      } catch (e) {
+        log("查询失败", String(e.message || e));
+        alert(e.message || e);
+      }
+    };
+
+    $("btnOnlyFree").onclick = () => {
+      onlyFree = !onlyFree;
+      $("btnOnlyFree").textContent = onlyFree ? "显示全部" : "只看空闲";
+      renderSeats();
+    };
+
+    $("filter").oninput = () => renderSeats();
+
+    $("btnReserve").onclick = async () => {
+      const acc = getActiveAccount();
+      if (!acc) return alert("请先添加账号");
+      const spaceId = String($("spaceId").value || "").trim();
+      const date = $("date").value;
+      const begin = fmtTimeInput($("beginTime").value);
+      const end = fmtTimeInput($("endTime").value);
+      if (!spaceId || !date || !begin || !end) return alert("请填写 spaceId / 日期 / 时段");
+      const body = { spaceId, beginTime: begin, endTime: end, date };
+      try {
+        log(`预约 @${acc.name}`, body);
+        const data = await apiPost("/ibs/spaceAppoint/app/addSpaceAppoint", body, acc.token);
+        log("预约结果", data);
+        alert(data.msg || JSON.stringify(data));
+      } catch (e) {
+        log("预约失败", String(e.message || e));
+        alert(e.message || e);
+      }
+    };
+
+    function toMinutes(t) {
+      const [h, m] = String(t).split(":").map(Number);
+      return h * 60 + (m || 0);
+    }
+    function fromMinutes(mins) {
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    }
+    // API likes "8:00" style
+    function apiTime(t) {
+      return fmtTimeInput(padTime(t));
+    }
+
+    function splitDayToSlots(dayBegin, dayEnd, maxHours) {
+      const start = toMinutes(dayBegin);
+      const end = toMinutes(dayEnd);
+      const maxMin = Math.round(Number(maxHours) * 60);
+      if (!(end > start)) throw new Error("结束时间必须晚于开始时间");
+      if (!(maxMin > 0)) throw new Error("每段时长无效");
+      const slots = [];
+      let cur = start;
+      while (cur < end) {
+        const next = Math.min(cur + maxMin, end);
+        slots.push({ begin: fromMinutes(cur), end: fromMinutes(next), minutes: next - cur });
+        cur = next;
+      }
+      return slots;
+    }
+
+    /**
+     * Assign slots to accounts with capacity maxPerAcc each.
+     * Strategy: fill accounts round-robin but never exceed maxPerAcc.
+     */
+    function buildPlan(slots, accounts, maxPerAcc) {
+      if (!accounts.length) throw new Error("请先添加账号");
+      const need = Math.ceil(slots.length / maxPerAcc);
+      if (accounts.length < need) {
+        throw new Error(
+          `分段 ${slots.length} 段，每号最多 ${maxPerAcc} 段，至少需要 ${need} 个账号（当前 ${accounts.length}）`
+        );
+      }
+      const used = accounts.map(() => 0);
+      const plan = [];
+      for (let i = 0; i < slots.length; i++) {
+        // pick account with least used among those under cap; prefer earlier index for stability
+        let best = -1;
+        for (let j = 0; j < accounts.length; j++) {
+          if (used[j] >= maxPerAcc) continue;
+          if (best < 0 || used[j] < used[best]) best = j;
+        }
+        if (best < 0) {
+          throw new Error("账号容量不足，无法分配全部时段");
+        }
+        used[best] += 1;
+        plan.push({
+          index: i + 1,
+          begin: slots[i].begin,
+          end: slots[i].end,
+          minutes: slots[i].minutes,
+          account: accounts[best],
+          accountName: accounts[best].name
+        });
+      }
+      return { plan, used, need };
+    }
+
+    function renderPlan(planResult, spaceId, date) {
+      const box = $("planBox");
+      const stats = $("planStats");
+      if (!planResult) {
+        stats.textContent = "尚未生成方案";
+        box.textContent = "";
+        return;
+      }
+      const { plan, used, need } = planResult;
+      const totalH = (plan.reduce((s, p) => s + p.minutes, 0) / 60).toFixed(1);
+      stats.textContent =
+        `座位 ${spaceId || "?"} · ${date || "?"} · ${plan.length} 段 · 共 ${totalH} 小时 · 需账号 ≥${need} · 当前账号 ${loadAccounts().length}`;
+      const lines = plan.map(p =>
+        `#${p.index}  ${p.begin}-${p.end}  (${(p.minutes / 60).toFixed(1)}h)  →  ${p.accountName}`
+      );
+      const loadLines = loadAccounts().map((a, i) =>
+        `  ${a.name}: ${used[i] || 0}/${$("maxPerAcc").value || 3} 段`
+      );
+      box.textContent = ["【分配明细】", ...lines, "", "【账号负载】", ...loadLines].join("\n");
+      return planResult;
+    }
+
+    let lastPlan = null;
+
+    function makePlanFromUI() {
+      const spaceId = String($("spaceId").value || "").trim();
+      const date = $("date").value;
+      const dayBegin = $("dayBegin").value;
+      const dayEnd = $("dayEnd").value;
+      const maxHours = Number($("maxHours").value || 4);
+      const maxPerAcc = Number($("maxPerAcc").value || 3);
+      if (!spaceId) throw new Error("请先填写/选择 spaceId（固定座位）");
+      if (!date) throw new Error("请填写日期");
+      if (maxHours > 4) throw new Error("每段最长不能超过 4 小时");
+      if (maxPerAcc > 3) throw new Error("每号未完成上限不能超过 3");
+      const slots = splitDayToSlots(dayBegin, dayEnd, maxHours);
+      const accounts = loadAccounts();
+      const result = buildPlan(slots, accounts, maxPerAcc);
+      lastPlan = { ...result, spaceId, date, maxHours, maxPerAcc };
+      renderPlan(lastPlan, spaceId, date);
+      log("已生成固定座位方案", {
+        spaceId,
+        date,
+        segments: result.plan.length,
+        needAccounts: result.need,
+        dayBegin,
+        dayEnd,
+        maxHours,
+        maxPerAcc
+      });
+      return lastPlan;
+    }
+
+    // -------- Week plan: 1 account owns 1 day, 3 slots/day --------
+    const LS_WEEK = "fzu_seat_week_plan_v1";
+
+    function ymdAdd(dateStr, days) {
+      const d = new Date(dateStr + "T00:00:00");
+      d.setDate(d.getDate() + days);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+    function todayYmd() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+    function weekdayCN(dateStr) {
+      const map = ["日", "一", "二", "三", "四", "五", "六"];
+      return "周" + map[new Date(dateStr + "T00:00:00").getDay()];
+    }
+
+    function getDaySlotsFromUI() {
+      const slots = [
+        { begin: $("s1b").value, end: $("s1e").value },
+        { begin: $("s2b").value, end: $("s2e").value },
+        { begin: $("s3b").value, end: $("s3e").value }
+      ];
+      for (const s of slots) {
+        const mins = toMinutes(s.end) - toMinutes(s.begin);
+        if (mins <= 0) throw new Error(`时段无效：${s.begin}-${s.end}`);
+        if (mins > 4 * 60) throw new Error(`时段超过 4 小时：${s.begin}-${s.end}`);
+      }
+      // optional gap check (informational only)
+      return slots.map(s => ({
+        begin: s.begin,
+        end: s.end,
+        minutes: toMinutes(s.end) - toMinutes(s.begin)
+      }));
+    }
+
+    function buildWeekPlan() {
+      const accounts = loadAccounts();
+      if (!accounts.length) throw new Error("请先添加账号");
+      const start = $("weekStart").value;
+      const days = Number($("weekDays").value || 7);
+      const spaceId = String($("weekSpaceId").value || $("spaceId").value || "").trim();
+      if (!start) throw new Error("请填写起始日期");
+      if (!spaceId) throw new Error("请填写固定 spaceId");
+      if (days < 1) throw new Error("天数至少为 1");
+      if (accounts.length < days) {
+        throw new Error(`预约 ${days} 天需要至少 ${days} 个账号（当前 ${accounts.length}）。建议 1 号管 1 天`);
+      }
+      const daySlots = getDaySlotsFromUI();
+      if (daySlots.length > 3) throw new Error("每天最多 3 段（每号最多 3 个未完成）");
+
+      // 1 account owns 1 day (use first N accounts in list order)
+      const plan = [];
+      for (let d = 0; d < days; d++) {
+        const date = ymdAdd(start, d);
+        const acc = accounts[d];
+        daySlots.forEach((sl, si) => {
+          plan.push({
+            dayIndex: d + 1,
+            slotIndex: si + 1,
+            date,
+            weekday: weekdayCN(date),
+            begin: sl.begin,
+            end: sl.end,
+            minutes: sl.minutes,
+            account: acc,
+            accountName: acc.name,
+            accountId: acc.id,
+            spaceId
+          });
+        });
+      }
+      return { plan, start, days, spaceId, daySlots, accounts: accounts.slice(0, days) };
+    }
+
+    function renderWeekPlan(pack) {
+      const box = $("weekBox");
+      const stats = $("weekStats");
+      if (!pack) {
+        stats.textContent = "尚未生成周计划";
+        box.textContent = "";
+        return;
+      }
+      const { plan, start, days, spaceId, accounts } = pack;
+      stats.textContent =
+        `座位 ${spaceId} · 从 ${start} 起 ${days} 天 · 共 ${plan.length} 条预约 · 账号 ${accounts.length}（1 号/天）`;
+      const byDay = {};
+      plan.forEach(p => {
+        const k = p.date;
+        if (!byDay[k]) byDay[k] = [];
+        byDay[k].push(p);
+      });
+      const lines = [];
+      Object.keys(byDay).forEach(date => {
+        const rows = byDay[date];
+        lines.push(`【${date} ${rows[0].weekday}】账号：${rows[0].accountName}`);
+        rows.forEach(r => {
+          lines.push(`  段${r.slotIndex}  ${r.begin}-${r.end}`);
+        });
+      });
+      lines.push("");
+      lines.push("【扫码提醒】进馆当天请用「该日对应账号」登录 App 扫码");
+      accounts.forEach((a, i) => {
+        lines.push(`  ${ymdAdd(start, i)} → ${a.name}`);
+      });
+      box.textContent = lines.join("\n");
+    }
+
+    function saveWeekPack(pack) {
+      // store lightweight snapshot without circular refs
+      const snap = {
+        start: pack.start,
+        days: pack.days,
+        spaceId: pack.spaceId,
+        daySlots: pack.daySlots,
+        accountIds: pack.accounts.map(a => a.id),
+        accountNames: pack.accounts.map(a => a.name),
+        lastRunAt: new Date().toISOString()
+      };
+      localStorage.setItem(LS_WEEK, JSON.stringify(snap));
+    }
+    function loadWeekSnap() {
+      try { return JSON.parse(localStorage.getItem(LS_WEEK) || "null"); }
+      catch { return null; }
+    }
+
+    async function executePlanItems(items, label) {
+      let ok = 0, fail = 0;
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i];
+        const body = {
+          spaceId: p.spaceId,
+          beginTime: apiTime(p.begin),
+          endTime: apiTime(p.end),
+          date: p.date
+        };
+        try {
+          log(`${label} ${p.date} 段${p.slotIndex} @${p.accountName}`, body);
+          const data = await apiPost("/ibs/spaceAppoint/app/addSpaceAppoint", body, p.account.token);
+          log(`${label} 结果 ${p.date}#${p.slotIndex}`, data);
+          if (String(data.code) === "0") ok += 1;
+          else fail += 1;
+        } catch (e) {
+          fail += 1;
+          log(`${label} 失败 ${p.date}#${p.slotIndex}`, String(e.message || e));
+        }
+        await new Promise(r => setTimeout(r, 450));
+      }
+      return { ok, fail };
+    }
+
+    $("btnSyncSpace").onclick = () => {
+      const sid = String($("spaceId").value || "").trim();
+      if (!sid) return alert("下方 spaceId 为空，请先选座");
+      $("weekSpaceId").value = sid;
+      log("已同步 spaceId 到周计划", sid);
+    };
+
+    $("btnFillWeekDefault").onclick = () => {
+      $("s1b").value = "08:00"; $("s1e").value = "12:00";
+      $("s2b").value = "12:00"; $("s2e").value = "16:00";
+      $("s3b").value = "16:00"; $("s3e").value = "20:00";
+      $("weekDays").value = "7";
+      // start = tomorrow if possible
+      $("weekStart").value = ymdAdd(todayYmd(), 1);
+      if (!$("weekSpaceId").value && $("spaceId").value) $("weekSpaceId").value = $("spaceId").value;
+    };
+
+    $("btnPreviewWeek").onclick = () => {
+      try {
+        if (!$("weekSpaceId").value && $("spaceId").value) $("weekSpaceId").value = $("spaceId").value;
+        const pack = buildWeekPlan();
+        renderWeekPlan(pack);
+        log("周计划预览", {
+          start: pack.start,
+          days: pack.days,
+          spaceId: pack.spaceId,
+          total: pack.plan.length,
+          accounts: pack.accounts.map(a => a.name)
+        });
+      } catch (e) {
+        alert(e.message || e);
+        log("周计划预览失败", String(e.message || e));
+      }
+    };
+
+    $("btnRunWeek").onclick = async () => {
+      let pack;
+      try {
+        if (!$("weekSpaceId").value && $("spaceId").value) $("weekSpaceId").value = $("spaceId").value;
+        pack = buildWeekPlan();
+        renderWeekPlan(pack);
+      } catch (e) {
+        alert(e.message || e);
+        return;
+      }
+      if (!confirm(
+        `将预约固定座位 ${pack.spaceId}\n从 ${pack.start} 起共 ${pack.days} 天\n每天 3 段，共 ${pack.plan.length} 条\n1 个账号负责 1 天\n确认执行？`
+      )) return;
+      const { ok, fail } = await executePlanItems(pack.plan, "周预约");
+      saveWeekPack(pack);
+      alert(`整周预约完成：成功 ${ok}，失败 ${fail}。\n进馆请用当天对应账号扫码。`);
+    };
+
+    // After a day ends, free that account's 3 unfinished slots → book the next open day
+    $("btnRollNext").onclick = async () => {
+      try {
+        if (!$("weekSpaceId").value && $("spaceId").value) $("weekSpaceId").value = $("spaceId").value;
+        const accounts = loadAccounts();
+        if (!accounts.length) return alert("请先添加账号");
+        const snap = loadWeekSnap();
+        // next date = last planned date + 1, or weekStart+days
+        let nextDate;
+        let ownerAcc;
+        if (snap && snap.start && snap.days) {
+          nextDate = ymdAdd(snap.start, snap.days);
+          // rotate: the account that owned the earliest day is now free
+          // day0 account becomes free after that day passes
+          const freeIndex = 0; // first account in previous window
+          // Better: map by "today finished" → use account of (today - start) day
+          const today = todayYmd();
+          const dayOffset = Math.floor(
+            (new Date(today + "T00:00:00") - new Date(snap.start + "T00:00:00")) / 86400000
+          );
+          // account that finished today (or latest past day)
+          const finishedIdx = Math.min(Math.max(dayOffset, 0), (snap.accountIds || []).length - 1);
+          const freeId = (snap.accountIds || [])[finishedIdx];
+          ownerAcc = accounts.find(a => a.id === freeId) || accounts[finishedIdx % accounts.length];
+          // if nextDate already in past, push to tomorrow
+          if (nextDate <= today) nextDate = ymdAdd(today, 1);
+        } else {
+          // no snap: use first account, tomorrow
+          nextDate = ymdAdd(todayYmd(), 1);
+          ownerAcc = accounts[0];
+        }
+
+        const daySlots = getDaySlotsFromUI();
+        const spaceId = String($("weekSpaceId").value || $("spaceId").value || "").trim();
+        if (!spaceId) return alert("请填写 spaceId");
+
+        const items = daySlots.map((sl, si) => ({
+          dayIndex: 1,
+          slotIndex: si + 1,
+          date: nextDate,
+          weekday: weekdayCN(nextDate),
+          begin: sl.begin,
+          end: sl.end,
+          minutes: sl.minutes,
+          account: ownerAcc,
+          accountName: ownerAcc.name,
+          accountId: ownerAcc.id,
+          spaceId
+        }));
+
+        renderWeekPlan({
+          plan: items,
+          start: nextDate,
+          days: 1,
+          spaceId,
+          daySlots,
+          accounts: [ownerAcc]
+        });
+
+        if (!confirm(
+          `滚续预约\n日期 ${nextDate} ${weekdayCN(nextDate)}\n账号 ${ownerAcc.name}\n座位 ${spaceId}\n3 段：` +
+          daySlots.map(s => `${s.begin}-${s.end}`).join(" / ") +
+          `\n确认？`
+        )) return;
+
+        const { ok, fail } = await executePlanItems(items, "滚续");
+        // extend snap window
+        if (snap) {
+          snap.days = (snap.days || 0) + 1;
+          // append owner at end of rotation names for display
+          snap.accountIds = (snap.accountIds || []).concat([ownerAcc.id]);
+          snap.accountNames = (snap.accountNames || []).concat([ownerAcc.name]);
+          snap.lastRunAt = new Date().toISOString();
+          localStorage.setItem(LS_WEEK, JSON.stringify(snap));
+        } else {
+          saveWeekPack({
+            start: nextDate,
+            days: 1,
+            spaceId,
+            daySlots,
+            accounts: [ownerAcc]
+          });
+        }
+        alert(`滚续完成：成功 ${ok}，失败 ${fail}。\n${nextDate} 请用账号「${ownerAcc.name}」扫码进馆。`);
+      } catch (e) {
+        alert(e.message || e);
+        log("滚续失败", String(e.message || e));
+      }
+    };
+
+    $("btnFillDefaultDay").onclick = () => {
+      $("dayBegin").value = "08:00";
+      $("dayEnd").value = "22:30";
+      $("maxHours").value = "4";
+      $("maxPerAcc").value = "3";
+    };
+
+    $("btnPreviewPlan").onclick = () => {
+      try {
+        makePlanFromUI();
+      } catch (e) {
+        alert(e.message || e);
+        log("预览失败", String(e.message || e));
+      }
+    };
+
+    $("btnRunPlan").onclick = async () => {
+      let pack;
+      try {
+        pack = makePlanFromUI();
+      } catch (e) {
+        alert(e.message || e);
+        return;
+      }
+      const { plan, spaceId, date } = pack;
+      if (!confirm(
+        `将预约固定座位 ${spaceId}\n日期 ${date}\n共 ${plan.length} 段\n确认执行？`
+      )) return;
+
+      let ok = 0, fail = 0;
+      for (const p of plan) {
+        const body = {
+          spaceId,
+          beginTime: apiTime(p.begin),
+          endTime: apiTime(p.end),
+          date
+        };
+        try {
+          log(`固定座预约 #${p.index} @${p.accountName}`, body);
+          const data = await apiPost("/ibs/spaceAppoint/app/addSpaceAppoint", body, p.account.token);
+          log(`固定座结果 #${p.index}`, data);
+          if (String(data.code) === "0") ok += 1;
+          else fail += 1;
+        } catch (e) {
+          fail += 1;
+          log(`固定座失败 #${p.index}`, String(e.message || e));
+        }
+        await new Promise(r => setTimeout(r, 450));
+      }
+      alert(`执行完成：成功 ${ok}，失败 ${fail}。详情见日志。`);
+    };
+
+    $("btnAddSlot").onclick = () => {
+      const slots = loadSlots();
+      slots.push({ begin: "18:00", end: "21:00" });
+      saveSlots(slots);
+      renderSlots();
+    };
+
+    $("btnMultiReserve").onclick = async () => {
+      const accounts = loadAccounts();
+      if (!accounts.length) return alert("请先添加账号");
+      const spaceId = String($("spaceId").value || "").trim();
+      const date = $("date").value;
+      if (!spaceId || !date) return alert("请填写 spaceId 和日期");
+      const slots = loadSlots();
+      if (!slots.length) return alert("请至少保留一个时段");
+
+      // validate each slot <= 4h
+      for (const sl of slots) {
+        const mins = toMinutes(sl.end) - toMinutes(sl.begin);
+        if (mins <= 0) return alert(`时段无效：${sl.begin}-${sl.end}`);
+        if (mins > 4 * 60) return alert(`时段超过 4 小时：${sl.begin}-${sl.end}`);
+      }
+      const maxPerAcc = 3;
+      let plan;
+      try {
+        plan = buildPlan(
+          slots.map(s => ({ begin: s.begin, end: s.end, minutes: toMinutes(s.end) - toMinutes(s.begin) })),
+          accounts,
+          maxPerAcc
+        ).plan;
+      } catch (e) {
+        return alert(e.message || e);
+      }
+
+      for (const p of plan) {
+        const body = { spaceId, beginTime: apiTime(p.begin), endTime: apiTime(p.end), date };
+        try {
+          log(`多时段预约 #${p.index} @${p.accountName}`, body);
+          const data = await apiPost("/ibs/spaceAppoint/app/addSpaceAppoint", body, p.account.token);
+          log(`多时段结果 #${p.index}`, data);
+        } catch (e) {
+          log(`多时段失败 #${p.index}`, String(e.message || e));
+        }
+        await new Promise(r => setTimeout(r, 400));
+      }
+      alert("多时段预约已执行，请看日志");
+    };
+
+    $("btnClearLog").onclick = () => { logEl.textContent = ""; };
+
+    // init
+    (function init() {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      const ymd = d.toISOString().slice(0, 10);
+      $("date").value = ymd;
+      if ($("weekStart")) $("weekStart").value = ymd;
+      renderAccounts();
+      renderSlots();
+      log("就绪。建议：7 账号 + 周计划（1 号/天，每天 3 段）。");
+    })();
+  </script>
+</body>
+</html>

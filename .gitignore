@@ -1,0 +1,12 @@
+.venv/
+.cache/
+__pycache__/
+*.pyc
+*.pyo
+*.har
+*.zip
+*.log
+.env
+.env.*
+.DS_Store
+demo-video/
