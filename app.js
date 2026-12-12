@@ -6,9 +6,19 @@
   'use strict';
 
   const API_DIRECT = 'https://aiot.fzu.edu.cn/api';
+  const FZU_IBS_GET_TOKEN = 'https://aiot.fzu.edu.cn/api/admin/sso/getIbsToken';
   const FZU_SSO_AUTH_URL =
     'https://sso.fzu.edu.cn/oauth2.0/authorize?response_type=code&client_id=wlwxt&redirect_uri=' +
-    encodeURIComponent('https://aiot.fzu.edu.cn/api/admin/sso/getIbsToken');
+    encodeURIComponent(FZU_IBS_GET_TOKEN);
+  const FZU_SSO_SERVICE_URL =
+    'https://sso.fzu.edu.cn/oauth2.0/callbackAuthorize?client_id=wlwxt&redirect_uri=' +
+    encodeURIComponent(FZU_IBS_GET_TOKEN) +
+    '&response_type=code&client_name=CasOAuthClient';
+  const FZU_SSO_RENEW_URL =
+    'https://sso.fzu.edu.cn/login?service=' +
+    encodeURIComponent(FZU_SSO_SERVICE_URL) +
+    '&client_id=wlwxt&renew=true';
+  const FZU_SSO_LOGOUT_URL = 'https://sso.fzu.edu.cn/logout';
   const IS_LOCAL_HOST =
     location.hostname === '127.0.0.1' ||
     location.hostname === 'localhost' ||
@@ -2213,7 +2223,11 @@
       '<div id="tokenForm" class="' + (mode === 'token' ? '' : 'hidden') + '">' +
       '<div class="sso-guide">' +
       '<div class="sso-step"><span class="sso-num">1</span><div>点击下方按钮前往<b>福大官方统一身份认证</b>登录（密码只在学校官网输入，本站零接触，支持验证码与二次认证）。</div></div>' +
-      '<a class="sso-open-btn" href="' + attr(FZU_SSO_AUTH_URL) + '" target="_blank" rel="noopener noreferrer">前往福大统一身份认证登录 ↗</a>' +
+      '<div class="sso-btn-row">' +
+      '<a class="sso-open-btn" href="' + attr(FZU_SSO_AUTH_URL) + '" target="_blank" rel="noopener noreferrer">官网登录 ↗</a>' +
+      '<a class="sso-open-btn alt" href="' + attr(FZU_SSO_RENEW_URL) + '" target="_blank" rel="noopener noreferrer">切换其他账号 ↗</a>' +
+      '</div>' +
+      '<p class="sso-sub-tip">添加第 2 个及以上账号请点「切换其他账号」强制重登；若浏览器仍自动跳转旧账号，可先<a href="' + attr(FZU_SSO_LOGOUT_URL) + '" target="_blank" rel="noopener noreferrer">退出福大当前登录态</a>或用无痕窗口登录。</p>' +
       '<div class="sso-step" style="margin-top:10px"><span class="sso-num">2</span><div>登录跳转至学习中心后，<b>复制地址栏完整链接</b>粘贴到下方即可；或在桌面端使用下方一键书签直接回传。</div></div>' +
       '<div class="bookmarklet-box">' +
       '<div class="bookmarklet-row">' +
