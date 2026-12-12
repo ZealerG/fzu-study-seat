@@ -1,0 +1,16 @@
+.git/
+.venv/
+.cache/
+__pycache__/
+*.pyc
+*.har
+*.zip
+*.log
+.env
+.env.*
+.DS_Store
+demo-video/
+docs/
+tools/
+README.md
+start.sh
