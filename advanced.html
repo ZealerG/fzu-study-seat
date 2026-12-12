@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="referrer" content="no-referrer" />
   <title>福大座位预约助手</title>
   <style>
     :root {
@@ -188,17 +189,40 @@
   <div class="sub">多账号 token 管理 · 查空座 · 一键预约 · 多时段轮换账号</div>
 
   <div class="tip">
-    座位接口鉴权头是 <code>token</code>（App 注入的 zhtoken）。账号密码登录由本地
-    <code>login_server.py</code> 完成，也可以手动粘贴 token。
-    Stream 抓不到登录：多为 HTTPS 证书未信任 / 证书钉扎 / 登录未走系统代理。见页面底部说明。
+    <b>纯静态零存储模式：</b>所有预约请求由本机浏览器直连 <code>aiot.fzu.edu.cn</code>，账号仅存于本地浏览器 <code>localStorage</code>。推荐直接点击下方「前往福大统一身份认证登录」获取 Token（全程不在本站输密码）。
   </div>
 
   <div class="card">
-    <h2>账号密码登录（需本地服务）</h2>
+    <h2>账号管理 / 官网登录获取 Token（推荐）</h2>
     <div class="tip" style="margin-top:0">
-      纯 HTML 跨域无法完成 SSO。请先在本目录运行：
-      <code>.venv/bin/python login_server.py</code>
-      然后打开 <code>http://127.0.0.1:8765/reserve.html</code>
+      第 1 步：点击按钮在福大官网完成登录；第 2 步：跳转到学习中心后复制地址栏完整链接（含 <code>#/?token=...</code>）粘贴到下方，或使用一键书签自动回传。
+    </div>
+    <div class="actions" style="margin-bottom:10px">
+      <a href="https://sso.fzu.edu.cn/oauth2.0/authorize?response_type=code&client_id=wlwxt&redirect_uri=https%3A%2F%2Faiot.fzu.edu.cn%2Fapi%2Fadmin%2Fsso%2FgetIbsToken" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;padding:8px 14px;border-radius:8px;background:#ff2435;color:#fff;text-decoration:none;font-size:13px;font-weight:600">前往福大统一身份认证登录 ↗</a>
+      <button class="secondary" id="btnCopyBookmarklet">复制一键导入书签代码</button>
+    </div>
+    <div class="row">
+      <label>备注名
+        <input id="accName" placeholder="例如：账号A / 学号" />
+      </label>
+      <label style="grid-column: span 2">登录跳转链接或 Token
+        <input id="accToken" placeholder="粘贴 https://aiot.fzu.edu.cn/ibs/#/?token=xxx 或裸 UUID" />
+      </label>
+    </div>
+    <div class="actions">
+      <button id="btnAddAcc">添加/更新账号</button>
+      <button class="secondary" id="btnVerifyAcc">校验当前 token</button>
+      <button class="secondary" id="btnImportJson">导入 JSON</button>
+      <button class="secondary" id="btnExportJson">导出 JSON</button>
+      <button class="danger" id="btnClearAcc">清空全部</button>
+    </div>
+    <div class="accounts" id="accountList" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card">
+    <h2>本地账密直登（可选 · 需国内网络运行 login_server.py）</h2>
+    <div class="tip" style="margin-top:0">
+      纯静态站部署时可忽略本区，直接使用上方「前往福大统一身份认证登录」。若在本机国内网络运行 <code>.venv/bin/python login_server.py</code>，可直接在此用账密换取 Token。
     </div>
     <div class="row">
       <label>学号/工号
@@ -216,26 +240,6 @@
       <button class="secondary" id="btnCheckServer">检测本地服务</button>
     </div>
     <div class="stats" id="loginStatus">服务状态：未检测</div>
-  </div>
-
-  <div class="card">
-    <h2>账号管理 / 手动 token</h2>
-    <div class="row">
-      <label>备注名
-        <input id="accName" placeholder="例如：账号A / 学号" />
-      </label>
-      <label style="grid-column: span 2">token 或带 token 的 URL
-        <input id="accToken" placeholder="uuid，或 https://aiot.fzu.edu.cn/ibs/#/?token=xxx" />
-      </label>
-    </div>
-    <div class="actions">
-      <button id="btnAddAcc">添加/更新账号</button>
-      <button class="secondary" id="btnVerifyAcc">校验当前 token</button>
-      <button class="secondary" id="btnImportJson">导入 JSON</button>
-      <button class="secondary" id="btnExportJson">导出 JSON</button>
-      <button class="danger" id="btnClearAcc">清空全部</button>
-    </div>
-    <div class="accounts" id="accountList" style="margin-top:12px"></div>
   </div>
 
   <div class="card">
@@ -726,6 +730,26 @@
       } catch (e) {
         $("loginStatus").textContent = "服务状态：不可用，请运行 .venv/bin/python login_server.py";
         log("本地服务不可用", String(e.message || e));
+      }
+    };
+
+    $("btnCopyBookmarklet").onclick = async () => {
+      const target = JSON.stringify(location.href.split(/[?#]/)[0].replace(/advanced\.html$/, "reserve.html") + "#token=");
+      const code =
+        "javascript:(function(){" +
+        "var u=/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;" +
+        "var m=location.href.match(/[?&#]token=([0-9a-fA-F-]{20,})/);" +
+        "var t=m&&m[1];" +
+        "function s(o){if(!o)return'';var f='';for(var i=0;i<o.length;i++){var k=o.key(i),v=String(o.getItem(k)||''),x=v.match(u);if(x){if(/token/i.test(k))return x[0];if(!f)f=x[0];}}return f;}" +
+        "t=t||s(window.localStorage)||s(window.sessionStorage)||(document.cookie.match(u)||[])[0];" +
+        "if(!t){alert('未在当前页面检测到 Token，请先完成福大统一身份认证跳转至学习中心后再点击此书签。');return;}" +
+        "location.href=" + target + "+encodeURIComponent(t);" +
+        "})();";
+      try {
+        await navigator.clipboard.writeText(code);
+        alert("已复制书签代码！新建浏览器书签并将网址粘贴为此代码，登录学校学习中心后点击即可自动导入。");
+      } catch {
+        window.prompt("复制下方书签代码并保存为浏览器书签网址：", code);
       }
     };
 

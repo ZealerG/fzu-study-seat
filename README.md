@@ -73,7 +73,15 @@
 
 ## 快速开始
 
-### 方式一：本地运行
+### 方式一：纯静态托管（推荐 · 零后端 / 支持 GitHub Pages / Cloudflare Pages / Vercel / Caddy）
+
+由于 `aiot.fzu.edu.cn` 业务接口原生开放 CORS，本项目无需后端即可直接作为纯静态网页部署（海外服务器与静态托管平台均可直接上线）：
+
+- 只需托管 `index.html`、`reserve.html`、`advanced.html`、`app.js`、`seat_layout.js` 与 `assets/` 目录；
+- 用户在国内/校园网络浏览器打开后，点击账号弹窗中的 **「前往福大统一身份认证登录 ↗」**，在学校官网完成登录后复制跳转链接（含 `#/?token=...`）粘贴回来，或把页面内置的 **「📌 导入福大座位 Token」** 拖到浏览器书签栏，在学校页面点一下即可自动回传导入；
+- 全程**不在本站输入密码**，服务端零接触、零存储，天然支持验证码与二次认证。
+
+### 方式二：本地运行（含本地账密直登与跨域代理）
 
 ```bash
 git clone https://github.com/ZealerG/fzu-study-seat.git
@@ -89,17 +97,19 @@ python3 -m venv .venv
 Listening on http://127.0.0.1:8765/reserve.html (stateless mode)
 ```
 
-浏览器访问 **http://127.0.0.1:8765/reserve.html** 即可使用。
+浏览器访问 **http://127.0.0.1:8765/reserve.html** 即可使用（本机处于中国大陆/校园网环境时，除「官网登录 / Token」外还可使用「本地账密直登」）。
 
 > 运行时仅需 `pycryptodome`；`pillow` 仅在重新生成楼层平面图与座位坐标时使用。请勿直接双击通过 `file://` 打开页面。
 
-### 方式二：服务器无状态部署
-
-服务支持通过环境变量配置监听地址、端口及跨域来源，建议前置 Caddy / Nginx 提供 HTTPS：
+### 方式三：Docker 容器部署
 
 ```bash
-HOST=0.0.0.0 PORT=8765 .venv/bin/python -u login_server.py
+docker compose up -d --build
 ```
+
+容器默认以只读根文件系统（`read_only: true`）和非 root 用户监听 `127.0.0.1:8765`，也可直接通过 Python 环境变量运行：`HOST=0.0.0.0 PORT=8765 .venv/bin/python -u login_server.py`（建议前置 Caddy / Nginx 提供 HTTPS）。
+
+> 注意：若部署在海外服务器，服务端直连 `aiot.fzu.edu.cn` 会超时，因此公网访问时请直接使用页面默认的 **「官网登录 / Token」**（由用户本机浏览器直连学校接口）。
 
 | 环境变量 | 默认值 | 说明 |
 | :--- | :--- | :--- |
@@ -121,8 +131,10 @@ HOST=0.0.0.0 PORT=8765 .venv/bin/python -u login_server.py
 
 点击页面右上角账号胶囊或底部「账号」：
 
-- **账号密码登录**：输入学号 / 工号与**统一身份认证密码**（非 WiFi / 超星密码），实时换取 IBS Token。
-- **手动 Token**：触发图形验证码、校园 App 二次认证或密码登录失败时，直接粘贴 UUID 或包含 `token=` 的 URL。
+- **官网登录 / Token（推荐 · 纯静态与海外部署均可用）**：
+  1. 点 **「前往福大统一身份认证登录 ↗」**，在官方页面完成登录（密码不经过本站，支持验证码与二次认证）。
+  2. 跳转至学习中心后，**复制地址栏完整链接**（含 `#/?token=...`）点「粘贴剪贴板」导入；或把页面里的绿色 **「📌 导入福大座位 Token」** 拖到浏览器书签栏，以后在学校页面点一下书签即可自动回传导入。
+- **本地账密直登（可选）**：仅在本机国内网络运行 `login_server.py` 时使用，输入学号与统一身份认证密码实时换取 Token。
 - **URL Hash 快速导入**（推荐用 `#token=`，浏览器不会把 `#` 后的内容发给服务端或反向代理日志）：
 
 ```text
@@ -246,6 +258,7 @@ https://your-domain/reserve.html#token=<uuid>
 
 ```text
 fzu-study-seat/
+├── index.html                # 纯静态部署入口（保留 hash 跳转至 reserve.html）
 ├── reserve.html              # 新版预约页面（首页 / 楼层 / 选座 / 我的预约）
 ├── app.js                    # 新版前端核心逻辑与本地状态管理
 ├── seat_layout.js            # 从官方 3D 模型提取的 4F / 5F 座位坐标数据

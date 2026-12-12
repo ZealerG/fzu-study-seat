@@ -6,6 +6,13 @@
   'use strict';
 
   const API_DIRECT = 'https://aiot.fzu.edu.cn/api';
+  const FZU_SSO_AUTH_URL =
+    'https://sso.fzu.edu.cn/oauth2.0/authorize?response_type=code&client_id=wlwxt&redirect_uri=' +
+    encodeURIComponent('https://aiot.fzu.edu.cn/api/admin/sso/getIbsToken');
+  const IS_LOCAL_HOST =
+    location.hostname === '127.0.0.1' ||
+    location.hostname === 'localhost' ||
+    location.protocol === 'file:';
   const LOCAL_API = location.protocol === 'file:' ? 'http://127.0.0.1:8765' : '';
   const LS_ACCOUNTS = 'fzu_seat_accounts_v1';
   const LS_ACTIVE = 'fzu_seat_active_v1';
@@ -69,7 +76,7 @@
     lastOrder: null,
     serverOk: null,
     accountMsg: '',
-    accountMode: 'pwd'
+    accountMode: 'token'
   };
 
   const FALLBACK_NOTICE = {
@@ -365,8 +372,16 @@
       return await readApiResponse(res);
     } catch (err) {
       if (err && err.auth) throw err;
-      if (options.proxy === false) throw err;
-      // CORS / 网络问题：走本地服务代理
+      const canUseProxy = options.proxy !== false && (state.serverOk === true || (IS_LOCAL_HOST && state.serverOk !== false));
+      if (!canUseProxy) {
+        const message = err && err.name === 'AbortError'
+          ? '请求超时，请检查网络后重试'
+          : '直连学校接口失败，请确认处于中国大陆/校园网环境（如开了代理，请对 aiot.fzu.edu.cn 直连后重试）';
+        const wrapped = new Error(message);
+        wrapped.original = err;
+        throw wrapped;
+      }
+      // CORS / 网络问题：走本地或同源服务代理
       try {
         const res = await timeoutFetch((LOCAL_API || '') + '/api/proxy', {
           method: 'POST',
@@ -378,7 +393,7 @@
         if (proxyErr && proxyErr.auth) throw proxyErr;
         const message = err && err.name === 'AbortError'
           ? '请求超时，请检查网络'
-          : '网络请求失败，请确认网络连接或本地服务是否启动';
+          : '网络请求失败，请确认处于国内网络环境或检查服务状态';
         const wrapped = new Error(message);
         wrapped.original = err;
         throw wrapped;
@@ -388,15 +403,22 @@
 
   async function checkServer(manual) {
     try {
-      const res = await timeoutFetch((LOCAL_API || '') + '/api/health', { cache: 'no-store' }, 4500);
+      const res = await timeoutFetch((LOCAL_API || '') + '/api/health', { cache: 'no-store' }, 3500);
       const data = await res.json();
-      state.serverOk = !!data.ok;
+      state.serverOk = !!(res.ok && data && data.ok);
     } catch (e) {
       state.serverOk = false;
     }
     updateServerIndicator();
+    if (state.sheetMode === 'account' && state.accountMode === 'pwd') {
+      renderAccountSheet();
+    }
     if (manual) {
-      toast(state.serverOk ? '本地登录服务运行正常' : '本地服务未启动：请在项目目录运行 .venv/bin/python login_server.py', state.serverOk ? 'success' : 'error', 3200);
+      if (state.serverOk) {
+        toast(IS_LOCAL_HOST ? '本地登录与代理服务运行正常' : '无状态服务在线（零存储模式）', 'success', 2800);
+      } else {
+        toast('当前为纯前端直连模式：浏览器直连学校接口，服务端零存储', 'success', 3200);
+      }
     }
     return state.serverOk;
   }
@@ -2122,13 +2144,48 @@
 
   // ---------------------------------------------------------------- accounts
 
+  function currentAppBaseUrl() {
+    return location.href.split(/[?#]/)[0];
+  }
+
+  function buildBookmarkletCode() {
+    const target = JSON.stringify(currentAppBaseUrl() + '#token=');
+    return (
+      'javascript:(function(){' +
+      'var u=/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;' +
+      'var m=location.href.match(/[?&#]token=([0-9a-fA-F-]{20,})/);' +
+      'var t=m&&m[1];' +
+      "function s(o){if(!o)return'';var f='';for(var i=0;i<o.length;i++){var k=o.key(i),v=String(o.getItem(k)||''),x=v.match(u);if(x){if(/token/i.test(k))return x[0];if(!f)f=x[0];}}return f;}" +
+      't=t||s(window.localStorage)||s(window.sessionStorage)||(document.cookie.match(u)||[])[0];' +
+      "if(!t){alert('未在当前页面检测到 Token，请先完成福大统一身份认证跳转至学习中心后再点击此书签。');return;}" +
+      'location.href=' + target + '+encodeURIComponent(t);' +
+      '})();'
+    );
+  }
+
+  function serverStatusInfo() {
+    if (state.serverOk === true) {
+      return {
+        cls: 'ok',
+        text: IS_LOCAL_HOST
+          ? '本地服务已连接 · 支持官网登录与账密直登'
+          : '无状态服务在线 · 浏览器直连，服务端零存储'
+      };
+    }
+    if (state.serverOk === false) {
+      return {
+        cls: 'ok',
+        text: '纯前端直连模式 · 仅本机浏览器存储'
+      };
+    }
+    return { cls: '', text: '运行模式检测中…' };
+  }
+
   function serverStatusHtml() {
-    let cls = '', text = '登录与代理服务检测中…';
-    if (state.serverOk === true) { cls = 'ok'; text = '登录与代理服务已连接（服务端零存储）'; }
-    else if (state.serverOk === false) { cls = 'bad'; text = '登录与代理服务未连接'; }
-    return '<div class="server-line"><span class="state"><span class="server-dot ' + cls + '" id="serverDot"></span>' +
-      '<span id="serverText">' + text + '</span></span>' +
-      '<button class="btn small ghost" type="button" onclick="App.checkServer(true)">检测</button></div>';
+    const info = serverStatusInfo();
+    return '<div class="server-line"><span class="state"><span class="server-dot ' + info.cls + '" id="serverDot"></span>' +
+      '<span id="serverText">' + info.text + '</span></span>' +
+      '<button class="btn small ghost" type="button" onclick="App.checkServer(true)">刷新</button></div>';
   }
 
   function accountsHtml() {
@@ -2151,22 +2208,42 @@
 
   function accountSheetHtml() {
     const mode = state.accountMode;
+    const bookmarklet = buildBookmarkletCode();
+    const tokenForm =
+      '<div id="tokenForm" class="' + (mode === 'token' ? '' : 'hidden') + '">' +
+      '<div class="sso-guide">' +
+      '<div class="sso-step"><span class="sso-num">1</span><div>点击下方按钮前往<b>福大官方统一身份认证</b>登录（密码只在学校官网输入，本站零接触，支持验证码与二次认证）。</div></div>' +
+      '<a class="sso-open-btn" href="' + attr(FZU_SSO_AUTH_URL) + '" target="_blank" rel="noopener noreferrer">前往福大统一身份认证登录 ↗</a>' +
+      '<div class="sso-step" style="margin-top:10px"><span class="sso-num">2</span><div>登录跳转至学习中心后，<b>复制地址栏完整链接</b>粘贴到下方即可；或在桌面端使用下方一键书签直接回传。</div></div>' +
+      '<div class="bookmarklet-box">' +
+      '<div class="bookmarklet-row">' +
+      '<a class="bookmarklet-pill" href="' + attr(bookmarklet) + '" onclick="event.preventDefault(); App.copyBookmarklet();" title="拖动此按钮到浏览器书签栏">📌 导入福大座位 Token</a>' +
+      '<button class="bookmarklet-copy" type="button" onclick="App.copyBookmarklet()">复制书签代码</button>' +
+      '</div>' +
+      '<p class="bookmarklet-tip">把绿色按钮<b>拖到浏览器书签栏</b>（手机端可复制代码存为书签）。登录跳转学校学习中心后点一下该书签，即可自动回跳并导入账号。</p>' +
+      '</div>' +
+      '</div>' +
+      '<div class="field"><div class="field-head"><label for="tokenInput">登录跳转链接或 Token</label><button class="field-mini-btn" type="button" onclick="App.pasteToken()">粘贴剪贴板</button></div>' +
+      '<textarea id="tokenInput" placeholder="粘贴 https://aiot.fzu.edu.cn/ibs/#/?token=... 或裸 UUID"></textarea></div>' +
+      '<div class="field"><label>备注名（可选）</label><input id="tokenRemark" placeholder="留空则自动读取姓名 / 学号" /></div>' +
+      '<div class="form-status" id="tokenStatus"></div>' +
+      '<button class="btn primary block" type="button" id="btnTokenLogin" onclick="App.addToken()">校验并添加账号</button>' +
+      '<p class="form-note">所有预约请求由你的浏览器直连学校接口，Token 仅存在本机 localStorage，不会上传至任何第三方服务器。</p>' +
+      '</div>';
+    const pwdNotice = state.serverOk === false
+      ? '<div class="pwd-static-warn">当前为<b>纯前端直连模式</b>（未检测到本地登录服务），推荐直接使用左侧<b>「官网登录 / Token」</b>。如需在页面内直接输入账密，请在本机国内网络运行 <code>login_server.py</code> 后访问。</div>'
+      : (!IS_LOCAL_HOST
+        ? '<div class="pwd-static-warn">若本站部署在海外服务器，服务端直连学校换取 Token 可能会超时；如遇超时请直接使用左侧<b>「官网登录 / Token」</b>，由本机浏览器直连学校官网完成登录。</div>'
+        : '');
     const pwdForm =
       '<div id="pwdForm" class="' + (mode === 'pwd' ? '' : 'hidden') + '">' +
+      pwdNotice +
       '<div class="field"><label>学号 / 工号</label><input id="pwdUser" autocomplete="username" inputmode="numeric" placeholder="例如 2410xxxxxx" /></div>' +
       '<div class="field"><label>统一身份认证密码</label><input id="pwdPass" type="password" autocomplete="current-password" placeholder="不是 WiFi / 超星密码" /></div>' +
       '<div class="field"><label>备注名（可选）</label><input id="pwdRemark" placeholder="例如：账号A" /></div>' +
       '<div class="form-status" id="pwdStatus"></div>' +
       '<button class="btn primary block" type="button" id="btnPwdLogin" onclick="App.loginPassword()">登录并添加账号</button>' +
-      '<p class="form-note">密码仅由当前服务实时转发至学校统一身份认证以换取 Token，服务端不存储账号、密码或 Token，所有账号数据仅保存在你的浏览器本地。若需要验证码 / 二次认证，请改用手动 Token。</p>' +
-      '</div>';
-    const tokenForm =
-      '<div id="tokenForm" class="' + (mode === 'token' ? '' : 'hidden') + '">' +
-      '<div class="field"><label>Token</label><textarea id="tokenInput" placeholder="粘贴 uuid，或 https://aiot.fzu.edu.cn/ibs/#/?token=xxx"></textarea></div>' +
-      '<div class="field"><label>备注名（可选）</label><input id="tokenRemark" placeholder="例如：账号A" /></div>' +
-      '<div class="form-status" id="tokenStatus"></div>' +
-      '<button class="btn primary block" type="button" id="btnTokenLogin" onclick="App.addToken()">校验并添加账号</button>' +
-      '<p class="form-note">在已登录的 App 中抓包：请求头 token、跳转链接 #/?token=...，或 getIbsToken 的 Location。Token 与密码请勿分享。</p>' +
+      '<p class="form-note">密码仅由当前服务实时转发至学校统一身份认证以换取 Token，服务端不存储账号、密码或 Token，所有账号数据仅保存在你的浏览器本地。</p>' +
       '</div>';
     return '<div class="grabber"></div>' +
       '<div class="sheet-head"><div class="sheet-title">账号管理</div>' +
@@ -2179,9 +2256,9 @@
       accountsHtml() +
       '<div class="add-box">' +
       '<h3>添加账号</h3>' +
-      '<div class="seg"><button class="' + (mode === 'pwd' ? 'active' : '') + '" type="button" onclick="App.setAccountMode(\'pwd\')">账号密码</button>' +
-      '<button class="' + (mode === 'token' ? 'active' : '') + '" type="button" onclick="App.setAccountMode(\'token\')">手动 Token</button></div>' +
-      pwdForm + tokenForm +
+      '<div class="seg"><button class="' + (mode === 'token' ? 'active' : '') + '" type="button" onclick="App.setAccountMode(\'token\')">官网登录 / Token</button>' +
+      '<button class="' + (mode === 'pwd' ? 'active' : '') + '" type="button" onclick="App.setAccountMode(\'pwd\')">本地账密直登</button></div>' +
+      tokenForm + pwdForm +
       '</div>' +
       '<div class="account-links">' +
       '<button type="button" onclick="App.exportAccounts()">导出账号 JSON</button>' +
@@ -2211,9 +2288,42 @@
     const dot = $('#serverDot');
     const text = $('#serverText');
     if (!dot || !text) return;
-    dot.className = 'server-dot ' + (state.serverOk === true ? 'ok' : state.serverOk === false ? 'bad' : '');
-    text.textContent = state.serverOk === true ? '登录与代理服务已连接（服务端零存储）' :
-      state.serverOk === false ? '登录与代理服务未连接' : '登录与代理服务检测中…';
+    const info = serverStatusInfo();
+    dot.className = 'server-dot ' + info.cls;
+    text.textContent = info.text;
+  }
+
+  async function copyBookmarklet() {
+    const code = buildBookmarkletCode();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(code);
+        toast('已复制书签代码！新建浏览器书签并将网址粘贴为此代码即可', 'success', 3600);
+        return;
+      }
+    } catch (e) { /* fallback below */ }
+    window.prompt('复制下方书签代码并保存为浏览器书签网址：', code);
+  }
+
+  async function pasteToken() {
+    const input = $('#tokenInput');
+    if (!input) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const txt = (await navigator.clipboard.readText() || '').trim();
+        if (!txt) {
+          toast('剪贴板为空', 'error');
+          return;
+        }
+        input.value = txt;
+        input.focus();
+        const tok = extractToken(txt);
+        toast(tok ? '已识别到 Token，点「校验并添加账号」即可' : '已粘贴内容，请确认包含有效 Token', tok ? 'success' : '');
+        return;
+      }
+    } catch (e) { /* ignore */ }
+    input.focus();
+    toast('浏览器限制读取剪贴板，请在输入框中直接粘贴');
   }
 
   function setAccountMode(mode) {
@@ -2504,6 +2614,8 @@
     openFire: openFire,
     checkServer: checkServer,
     setAccountMode: setAccountMode,
+    copyBookmarklet: copyBookmarklet,
+    pasteToken: pasteToken,
     loginPassword: loginPassword,
     addToken: addToken,
     setActiveAccount: setActiveAccount,
